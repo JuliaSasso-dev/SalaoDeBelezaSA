@@ -152,6 +152,26 @@ export default function App() {
       return;
     }
 
+    const [hourStr, minuteStr] = (formData.hora || '').split(':');
+    const hour = parseInt(hourStr, 10);
+    const minute = parseInt(minuteStr, 10);
+
+    const OPEN_HOUR = 9;
+    const CLOSE_HOUR = 19;
+    const CLOSE_MINUTE = 0;
+
+    const isInvalidTime =
+      Number.isNaN(hour) ||
+      Number.isNaN(minute) ||
+      hour < OPEN_HOUR ||
+      hour > CLOSE_HOUR ||
+      (hour === CLOSE_HOUR && minute > CLOSE_MINUTE);
+
+    if (isInvalidTime) {
+      alert('Não é possível agendar nesse horário.');
+      return;
+    }
+    
     if (editingAppointment) {
       setAppointments(appointments.map(app => 
         app.id === editingAppointment.id 
