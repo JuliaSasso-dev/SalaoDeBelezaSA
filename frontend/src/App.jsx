@@ -113,7 +113,7 @@ export default function App() {
         nome: authData.nome,
         email: authData.email,
         senha: authData.senha,
-        tipoPerfil: authData.tipoPerfil
+        tipoPerfil: 'cliente'
       };
 
       setRegisteredUsers((prev) => [...prev, newUser]);
@@ -486,25 +486,7 @@ export default function App() {
             required
           />
 
-          {authMode === 'register' && (
-            <div className="input-container">
-              <label htmlFor="tipoPerfil" className="input-label">
-                Tipo de Acesso
-              </label>
-              <select
-                id="tipoPerfil"
-                name="tipoPerfil"
-                value={authData.tipoPerfil}
-                onChange={handleAuthChange}
-                className="input-element"
-              >
-                <option value="cliente">Cliente (Agendamentos)</option>
-                <option value="funcionario">Funcionário / Equipe</option>
-                <option value="dono">Dono / Gestão</option>
-              </select>
-            </div>
-          )}
-
+         
           <div className="form-submit">
             <Button type="submit" fullWidth>
               {authMode === 'login' ? 'Entrar e Continuar Agendamento' : 'Cadastrar e Continuar Agendamento'}
