@@ -113,7 +113,7 @@ export default function App() {
         nome: authData.nome,
         email: authData.email,
         senha: authData.senha,
-        tipoPerfil: authData.tipoPerfil
+        tipoPerfil: 'cliente'
       };
 
       setRegisteredUsers((prev) => [...prev, newUser]);
@@ -152,6 +152,26 @@ export default function App() {
       return;
     }
 
+    const [hourStr, minuteStr] = (formData.hora || '').split(':');
+    const hour = parseInt(hourStr, 10);
+    const minute = parseInt(minuteStr, 10);
+
+    const OPEN_HOUR = 9;
+    const CLOSE_HOUR = 19;
+    const CLOSE_MINUTE = 0;
+
+    const isInvalidTime =
+      Number.isNaN(hour) ||
+      Number.isNaN(minute) ||
+      hour < OPEN_HOUR ||
+      hour > CLOSE_HOUR ||
+      (hour === CLOSE_HOUR && minute > CLOSE_MINUTE);
+
+    if (isInvalidTime) {
+      alert('Não é possível agendar nesse horário.');
+      return;
+    }
+    
     if (editingAppointment) {
       setAppointments(appointments.map(app => 
         app.id === editingAppointment.id 
@@ -486,25 +506,7 @@ export default function App() {
             required
           />
 
-          {authMode === 'register' && (
-            <div className="input-container">
-              <label htmlFor="tipoPerfil" className="input-label">
-                Tipo de Acesso
-              </label>
-              <select
-                id="tipoPerfil"
-                name="tipoPerfil"
-                value={authData.tipoPerfil}
-                onChange={handleAuthChange}
-                className="input-element"
-              >
-                <option value="cliente">Cliente (Agendamentos)</option>
-                <option value="funcionario">Funcionário / Equipe</option>
-                <option value="dono">Dono / Gestão</option>
-              </select>
-            </div>
-          )}
-
+         
           <div className="form-submit">
             <Button type="submit" fullWidth>
               {authMode === 'login' ? 'Entrar e Continuar Agendamento' : 'Cadastrar e Continuar Agendamento'}
