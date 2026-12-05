@@ -23,6 +23,15 @@ const PROFESSIONALS_BY_SERVICE = {
   'Maquiagem Profissional': ['Larissa Martins', 'Helena Souza', 'Sem preferência'],
 };
 
+const HOME_SERVICES_CARDS = [
+  { title: 'Corte & Escova', serviceName: 'Corte & Escova', price: 'A partir de R$ 90' },
+  { title: 'Coloração & Mechas', serviceName: 'Coloração & Mechas', price: 'A partir de R$ 220' },
+  { title: 'Tratamentos Capilares', serviceName: 'Tratamentos Capilares', price: 'A partir de R$ 130' },
+  { title: 'Manicure & Pedicure', serviceName: 'Manicure & Pedicure', price: 'A partir de R$ 60' },
+  { title: 'Design de Sobrancelhas', serviceName: 'Design de Sobrancelhas', price: 'A partir de R$ 50' },
+  { title: 'Maquiagem Profissional', serviceName: 'Maquiagem Profissional', price: 'A partir de R$ 180' },
+];
+
 const STORAGE_KEYS = {
   USERS: 'lumiere_registered_users',
   CURRENT_USER: 'lumiere_current_user',
@@ -84,6 +93,7 @@ export default function App() {
   const [isAppointmentsModalOpen, setIsAppointmentsModalOpen] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login');
+  const [pendingService, setPendingService] = useState(null);
 
   const settingsMenuRef = useRef(null);
 
@@ -252,18 +262,24 @@ export default function App() {
     setAuthData({ ...authData, [e.target.name]: e.target.value });
   };
 
-  const handleOpenBooking = () => {
+  const handleOpenBooking = (preselectedService = 'Corte & Escova') => {
+    const initialService = SERVICES_LIST.includes(preselectedService)
+      ? preselectedService
+      : 'Corte & Escova';
+
     if (!user) {
+      setPendingService(initialService);
       setAuthMode('login');
       setIsAuthModalOpen(true);
     } else {
+      setPendingService(null);
       setEditingAppointment(null);
       setFormData({
         nome: user.nome,
         telefone: '',
-        servicos: ['Corte & Escova'],
+        servicos: [initialService],
         scheduleByService: {
-          'Corte & Escova': { data: '', hora: '', profissional: '' },
+          [initialService]: { data: '', hora: '', profissional: '' },
         },
       });
       setIsBookingModalOpen(true);
@@ -272,6 +288,8 @@ export default function App() {
 
   const handleAuthSubmit = (e) => {
     e.preventDefault();
+
+    let loggedUser = null;
 
     if (authMode === 'login') {
       const existingUser = registeredUsers.find(
@@ -285,6 +303,7 @@ export default function App() {
         return;
       }
 
+      loggedUser = existingUser;
       setUser(existingUser);
       alert(`Login efetuado com sucesso! Bem-vindo(a), ${existingUser.nome}.`);
     } else {
@@ -310,10 +329,23 @@ export default function App() {
         tipoPerfil: 'cliente',
       };
 
+      loggedUser = newUser;
       setRegisteredUsers((prev) => [...prev, newUser]);
       setUser(newUser);
       alert(`Conta criada com sucesso para ${newUser.nome}!`);
     }
+
+    const chosenInitialService = pendingService || 'Corte & Escova';
+    setPendingService(null);
+    setEditingAppointment(null);
+    setFormData({
+      nome: loggedUser.nome,
+      telefone: '',
+      servicos: [chosenInitialService],
+      scheduleByService: {
+        [chosenInitialService]: { data: '', hora: '', profissional: '' },
+      },
+    });
 
     setIsAuthModalOpen(false);
     setIsBookingModalOpen(true);
@@ -665,7 +697,7 @@ export default function App() {
               </div>
             </div>
 
-            <Button onClick={handleOpenBooking}>Agendar Horário</Button>
+            <Button onClick={() => handleOpenBooking()}>Agendar Horário</Button>
 
             <button
               className="menu-hamburger"
@@ -690,7 +722,7 @@ export default function App() {
             Oferecemos cuidados completos em cortes, coloração, estética facial e tratamentos exclusivos em um ambiente relaxante e moderno.
           </p>
           <div className="hero-buttons">
-            <Button onClick={handleOpenBooking}>Agendar Horário</Button>
+            <Button onClick={() => handleOpenBooking()}>Agendar Horário</Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -707,15 +739,14 @@ export default function App() {
         <div className="services-content">
           <h3 className="section-title">Nossos Serviços</h3>
           <div className="services-grid">
-            {[
-              { title: 'Corte & Finalização', price: 'A partir de R$ 90' },
-              { title: 'Coloração & Mechas', price: 'A partir de R$ 220' },
-              { title: 'Tratamentos Capilares', price: 'A partir de R$ 130' },
-              { title: 'Manicure & Pedicure', price: 'A partir de R$ 60' },
-              { title: 'Design de Sobrancelhas', price: 'A partir de R$ 50' },
-              { title: 'Maquiagem Profissional', price: 'A partir de R$ 180' },
-            ].map((servico) => (
-              <div key={servico.title} className="service-card">
+            {HOME_SERVICES_CARDS.map((servico) => (
+              <div
+                key={servico.title}
+                className="service-card"
+                onClick={() => handleOpenBooking(servico.serviceName)}
+                style={{ cursor: 'pointer' }}
+                title={`Clique para agendar ${servico.title}`}
+              >
                 <h4>{servico.title}</h4>
                 <p>{servico.price}</p>
               </div>
@@ -958,7 +989,10 @@ export default function App() {
       {/* Modal de Autenticação */}
       <Modal
         isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          setPendingService(null);
+        }}
         title={authMode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
       >
         <p className="auth-notice-text">
