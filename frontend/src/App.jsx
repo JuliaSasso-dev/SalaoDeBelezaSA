@@ -86,6 +86,23 @@ const formatDateBR = (dateStr) => {
   return dateStr.split('-').reverse().join('/');
 };
 
+const formatDateISO = (dateObj) => {
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getMaxBookingDate = () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const targetYear = today.getFullYear();
+  const targetMonth = today.getMonth() + 9;
+  const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.min(today.getDate(), lastDayOfTargetMonth);
+  return new Date(targetYear, targetMonth, clampedDay);
+};
+
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
@@ -227,7 +244,9 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const todayFormatted = new Date().toISOString().split('T')[0];
+  const todayFormatted = formatDateISO(new Date());
+  const maxBookingDateObj = getMaxBookingDate();
+  const maxBookingDateFormatted = formatDateISO(maxBookingDateObj);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -436,6 +455,14 @@ export default function App() {
 
     if (selectedDate < today) {
       setBookingFeedback(`No serviço "${serviceName}", não é permitido agendar para datas que já passaram.`);
+      return false;
+    }
+
+    const maxDate = getMaxBookingDate();
+    if (selectedDate > maxDate) {
+      setBookingFeedback(
+        `No serviço "${serviceName}", só é permitido agendar com até 9 meses de antecedência (data máxima: ${formatDateBR(formatDateISO(maxDate))}).`
+      );
       return false;
     }
 
@@ -1034,6 +1061,7 @@ export default function App() {
                           <input
                             type="date"
                             min={todayFormatted}
+                            max={maxBookingDateFormatted}
                             value={sch.data}
                             onChange={(e) =>
                               handleServiceScheduleChange(serviceName, 'data', e.target.value)
