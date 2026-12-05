@@ -94,8 +94,58 @@ export default function App() {
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [pendingService, setPendingService] = useState(null);
+  const [confirmingCancelId, setConfirmingCancelId] = useState(null);
+
+  const [toast, setToast] = useState(null);
+  const [bookingFeedback, setBookingFeedback] = useState('');
+  const [authFeedback, setAuthFeedback] = useState('');
+  const [appointmentsFeedback, setAppointmentsFeedback] = useState('');
 
   const settingsMenuRef = useRef(null);
+  const toastTimerRef = useRef(null);
+  const bookingFeedbackRef = useRef(null);
+
+  const showToast = (message, type = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bookingFeedback) return;
+
+    const frame = requestAnimationFrame(() => {
+      const alertEl = bookingFeedbackRef.current;
+      if (!alertEl) return;
+
+      alertEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+      let parent = alertEl.parentElement;
+      while (parent && parent !== document.body) {
+        const style = window.getComputedStyle(parent);
+        const canScroll =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          parent.scrollHeight > parent.clientHeight;
+        if (canScroll) {
+          parent.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        }
+        parent = parent.parentElement;
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [bookingFeedback]);
 
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
@@ -186,15 +236,19 @@ export default function App() {
   const handleOpenAppointmentsFromGear = () => {
     setIsSettingsMenuOpen(false);
     if (!user) {
+      setAuthFeedback('');
       setAuthMode('login');
       setIsAuthModalOpen(true);
       return;
     }
+    setAppointmentsFeedback('');
+    setConfirmingCancelId(null);
     setIsAppointmentsModalOpen(true);
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    setBookingFeedback('');
     setFormData({
       ...formData,
       [name]: name === 'telefone' ? formatPhone(value) : value,
@@ -202,6 +256,7 @@ export default function App() {
   };
 
   const handleToggleService = (serviceName) => {
+    setBookingFeedback('');
     setFormData((prev) => {
       if (editingAppointment) {
         const existingSchedule = prev.scheduleByService[serviceName] || {
@@ -246,6 +301,7 @@ export default function App() {
   };
 
   const handleServiceScheduleChange = (serviceName, field, value) => {
+    setBookingFeedback('');
     setFormData((prev) => ({
       ...prev,
       scheduleByService: {
@@ -259,6 +315,7 @@ export default function App() {
   };
 
   const handleAuthChange = (e) => {
+    setAuthFeedback('');
     setAuthData({ ...authData, [e.target.name]: e.target.value });
   };
 
@@ -269,11 +326,13 @@ export default function App() {
 
     if (!user) {
       setPendingService(initialService);
+      setAuthFeedback('');
       setAuthMode('login');
       setIsAuthModalOpen(true);
     } else {
       setPendingService(null);
       setEditingAppointment(null);
+      setBookingFeedback('');
       setFormData({
         nome: user.nome,
         telefone: '',
@@ -288,6 +347,7 @@ export default function App() {
 
   const handleAuthSubmit = (e) => {
     e.preventDefault();
+    setAuthFeedback('');
 
     let loggedUser = null;
 
@@ -299,17 +359,17 @@ export default function App() {
       );
 
       if (!existingUser) {
-        alert('Erro: Conta não encontrada ou senha incorreta! Cadastre-se antes de fazer login.');
+        setAuthFeedback('Conta não encontrada ou senha incorreta. Cadastre-se antes de fazer login.');
         return;
       }
 
       loggedUser = existingUser;
       setUser(existingUser);
-      alert(`Login efetuado com sucesso! Bem-vindo(a), ${existingUser.nome}.`);
+      showToast(`Login efetuado com sucesso! Bem-vindo(a), ${existingUser.nome}.`);
     } else {
       const gmailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
       if (!gmailRegex.test(authData.email.trim())) {
-        alert('Erro: Por favor, informe um e-mail válido terminado em @gmail.com (exemplo: usuario@gmail.com).');
+        setAuthFeedback('Informe um e-mail válido terminado em @gmail.com (ex.: usuario@gmail.com).');
         return;
       }
 
@@ -318,7 +378,7 @@ export default function App() {
       );
 
       if (emailExists) {
-        alert('Erro: Este e-mail já está cadastrado! Alterne para a aba de Login.');
+        setAuthFeedback('Este e-mail já está cadastrado. Alterne para a aba de Login.');
         return;
       }
 
@@ -332,12 +392,13 @@ export default function App() {
       loggedUser = newUser;
       setRegisteredUsers((prev) => [...prev, newUser]);
       setUser(newUser);
-      alert(`Conta criada com sucesso para ${newUser.nome}!`);
+      showToast(`Conta criada com sucesso para ${newUser.nome}!`);
     }
 
     const chosenInitialService = pendingService || 'Corte & Escova';
     setPendingService(null);
     setEditingAppointment(null);
+    setBookingFeedback('');
     setFormData({
       nome: loggedUser.nome,
       telefone: '',
@@ -354,18 +415,18 @@ export default function App() {
 
   const validateSingleSchedule = (serviceName, schedule) => {
     if (!schedule?.profissional) {
-      alert(`Erro: Escolha o profissional para o serviço "${serviceName}".`);
+      setBookingFeedback(`Escolha o profissional para o serviço "${serviceName}".`);
       return false;
     }
 
     if (!schedule?.data || !schedule?.hora) {
-      alert(`Erro: Informe a data e o horário para o serviço "${serviceName}".`);
+      setBookingFeedback(`Informe a data e o horário para o serviço "${serviceName}".`);
       return false;
     }
 
     const [year, month, day] = schedule.data.split('-');
     if (!year || year.length !== 4 || parseInt(year, 10) < 2024) {
-      alert(`Erro no serviço "${serviceName}": insira uma data válida (com ano completo a partir de 2024).`);
+      setBookingFeedback(`No serviço "${serviceName}", insira uma data válida (ano completo a partir de 2024).`);
       return false;
     }
 
@@ -374,7 +435,7 @@ export default function App() {
     today.setHours(0, 0, 0, 0);
 
     if (selectedDate < today) {
-      alert(`Erro no serviço "${serviceName}": não é permitido agendar para datas que já passaram.`);
+      setBookingFeedback(`No serviço "${serviceName}", não é permitido agendar para datas que já passaram.`);
       return false;
     }
 
@@ -394,7 +455,7 @@ export default function App() {
       (hour === CLOSE_HOUR && minute > CLOSE_MINUTE);
 
     if (isInvalidTime) {
-      alert(`Erro no serviço "${serviceName}": só é permitido agendar entre 09:00 e 19:00.`);
+      setBookingFeedback(`No serviço "${serviceName}", só é permitido agendar entre 09:00 e 19:00.`);
       return false;
     }
 
@@ -403,9 +464,11 @@ export default function App() {
 
   const handleBookingSubmit = (e) => {
     e.preventDefault();
+    setBookingFeedback('');
 
     if (!user) {
       setIsBookingModalOpen(false);
+      setAuthFeedback('');
       setAuthMode('login');
       setIsAuthModalOpen(true);
       return;
@@ -413,12 +476,12 @@ export default function App() {
 
     const phoneDigits = formData.telefone.replace(/\D/g, '');
     if (phoneDigits.length < 10 || phoneDigits.length > 11) {
-      alert('Erro: Informe um número de telefone válido com DDD (ex: (00) 00000-0000).');
+      setBookingFeedback('Informe um número de telefone válido com DDD (ex.: (00) 00000-0000).');
       return;
     }
 
     if (!formData.servicos || formData.servicos.length === 0) {
-      alert('Erro: Selecione pelo menos um serviço para agendar.');
+      setBookingFeedback('Selecione pelo menos um serviço para agendar.');
       return;
     }
 
@@ -442,8 +505,8 @@ export default function App() {
         const minB = timeToMinutes(schB.hora);
 
         if (schA.data === schB.data && Math.abs(minA - minB) < MIN_GAP_MINUTES) {
-          alert(
-            `Erro: No mesmo dia (${formatDateBR(schA.data)}), os serviços "${srvA}" (${schA.hora}) e "${srvB}" (${schB.hora}) precisam ter pelo menos 1 hora de diferença.`
+          setBookingFeedback(
+            `No mesmo dia (${formatDateBR(schA.data)}), os serviços "${srvA}" (${schA.hora}) e "${srvB}" (${schB.hora}) precisam ter pelo menos 1 hora de diferença.`
           );
           return;
         }
@@ -463,8 +526,8 @@ export default function App() {
       });
 
       if (userSameDayConflict) {
-        alert(
-          `Erro: Você já possui o serviço "${userSameDayConflict.servico}" às ${userSameDayConflict.hora} no dia ${formatDateBR(sch.data)}. Deixe pelo menos 1 hora de diferença entre os atendimentos do mesmo dia.`
+        setBookingFeedback(
+          `Você já possui o serviço "${userSameDayConflict.servico}" às ${userSameDayConflict.hora} no dia ${formatDateBR(sch.data)}. Deixe pelo menos 1 hora de diferença entre os atendimentos do mesmo dia.`
         );
         return;
       }
@@ -478,8 +541,8 @@ export default function App() {
       );
 
       if (hasSavedConflict) {
-        alert(
-          `Erro: Já existe um agendamento com "${sch.profissional}" no dia ${formatDateBR(sch.data)} às ${sch.hora}. Escolha outro horário ou profissional.`
+        setBookingFeedback(
+          `Já existe um agendamento com "${sch.profissional}" no dia ${formatDateBR(sch.data)} às ${sch.hora}. Escolha outro horário ou profissional.`
         );
         return;
       }
@@ -502,7 +565,7 @@ export default function App() {
             : app
         )
       );
-      alert('Agendamento alterado com sucesso!');
+      showToast('Agendamento alterado com sucesso!');
     } else {
       const baseId = Date.now();
       const newAppointments = formData.servicos.map((servicoName, index) => {
@@ -522,17 +585,18 @@ export default function App() {
       const resumo = newAppointments
         .map(
           (item) =>
-            `• ${item.servico} (${item.profissional}): ${formatDateBR(item.data)} às ${item.hora}`
+            `${item.servico} (${item.profissional}) — ${formatDateBR(item.data)} às ${item.hora}`
         )
-        .join('\n');
+        .join(' | ');
 
-      alert(
-        `Agendamento(s) confirmado(s) para ${formData.nome || user.nome}:\n\n${resumo}`
+      showToast(
+        `Agendamento confirmado para ${formData.nome || user.nome}: ${resumo}`
       );
     }
 
     setIsBookingModalOpen(false);
     setEditingAppointment(null);
+    setBookingFeedback('');
     setFormData({
       nome: '',
       telefone: '',
@@ -553,14 +617,19 @@ export default function App() {
   };
 
   const handleEditClick = (app) => {
+    setAppointmentsFeedback('');
+    setConfirmingCancelId(null);
     const diffDays = getDaysUntilAppointment(app.data);
 
     if (diffDays < 3) {
-      alert('Não é possível alterar este agendamento pois falta menos de 3 dias para a data marcada.');
+      setAppointmentsFeedback(
+        'Não é possível alterar este agendamento pois falta menos de 3 dias para a data marcada.'
+      );
       return;
     }
 
     setEditingAppointment(app);
+    setBookingFeedback('');
     setFormData({
       nome: user.nome,
       telefone: '',
@@ -578,27 +647,31 @@ export default function App() {
   };
 
   const handleCancelClick = (app) => {
+    setAppointmentsFeedback('');
     const diffDays = getDaysUntilAppointment(app.data);
 
     if (diffDays < 3) {
-      alert('Não é possível cancelar este agendamento pois falta menos de 3 dias para a data marcada.');
+      setAppointmentsFeedback(
+        'Não é possível cancelar este agendamento pois falta menos de 3 dias para a data marcada.'
+      );
       return;
     }
 
-    const confirmed = window.confirm(
-      `Deseja cancelar o agendamento de "${app.servico}" no dia ${formatDateBR(app.data)} às ${app.hora}?`
-    );
+    setConfirmingCancelId(app.id);
+  };
 
-    if (!confirmed) return;
-
+  const handleConfirmCancel = (app) => {
     setAppointments((prev) => prev.filter((item) => item.id !== app.id));
-    alert('Agendamento cancelado com sucesso!');
+    setConfirmingCancelId(null);
+    setAppointmentsFeedback('');
+    showToast(`Agendamento de "${app.servico}" (${formatDateBR(app.data)} às ${app.hora}) cancelado.`);
   };
 
   const handleLogout = () => {
     setUser(null);
+    setConfirmingCancelId(null);
     setIsSettingsMenuOpen(false);
-    alert('Você saiu da sua conta.');
+    showToast('Você saiu da sua conta.');
   };
 
   const userAppointments = user
@@ -611,8 +684,62 @@ export default function App() {
     color: '#000000',
   };
 
+  const inlineErrorBoxStyle = {
+    backgroundColor: '#fef2f2',
+    border: '1px solid #f87171',
+    color: '#991b1b',
+    padding: '10px 14px',
+    borderRadius: '8px',
+    fontSize: '0.875rem',
+    lineHeight: '1.4',
+  };
+
   return (
     <div className="app-container">
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: 9999,
+            maxWidth: '420px',
+            backgroundColor: toast.type === 'error' ? '#991b1b' : '#1f2937',
+            color: '#ffffff',
+            borderLeft: `4px solid ${toast.type === 'error' ? '#f87171' : '#d97706'}`,
+            padding: '14px 16px',
+            borderRadius: '10px',
+            boxShadow: '0 10px 25px rgba(0, 0, 0, 0.22)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: '12px',
+            fontSize: '0.9rem',
+            lineHeight: '1.4',
+          }}
+        >
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Fechar notificação"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#d1d5db',
+              cursor: 'pointer',
+              fontSize: '1rem',
+              lineHeight: 1,
+              padding: '2px',
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <header className="header">
         <div className="header-content">
           <h1 className="logo">Lumière</h1>
@@ -628,7 +755,11 @@ export default function App() {
                 <div className="user-profile-menu">
                   <span
                     className="user-greeting"
-                    onClick={() => setIsAppointmentsModalOpen(true)}
+                    onClick={() => {
+                      setAppointmentsFeedback('');
+                      setConfirmingCancelId(null);
+                      setIsAppointmentsModalOpen(true);
+                    }}
                     style={{ cursor: 'pointer' }}
                     title="Clique para ver seus agendamentos"
                   >
@@ -642,6 +773,7 @@ export default function App() {
                 <Button
                   variant="outline"
                   onClick={() => {
+                    setAuthFeedback('');
                     setAuthMode('login');
                     setIsAuthModalOpen(true);
                   }}
@@ -771,10 +903,17 @@ export default function App() {
         onClose={() => {
           setIsBookingModalOpen(false);
           setEditingAppointment(null);
+          setBookingFeedback('');
         }}
         title={editingAppointment ? 'Editar Agendamento' : 'Agende seu Horário'}
       >
         <form onSubmit={handleBookingSubmit} className="modal-form">
+          {bookingFeedback && (
+            <div ref={bookingFeedbackRef} role="alert" style={inlineErrorBoxStyle}>
+              {bookingFeedback}
+            </div>
+          )}
+
           <InputField
             label="Nome Completo"
             name="nome"
@@ -941,10 +1080,20 @@ export default function App() {
       {/* Modal de Meus Agendamentos (Perfil do Cliente) */}
       <Modal
         isOpen={isAppointmentsModalOpen}
-        onClose={() => setIsAppointmentsModalOpen(false)}
+        onClose={() => {
+          setIsAppointmentsModalOpen(false);
+          setAppointmentsFeedback('');
+          setConfirmingCancelId(null);
+        }}
         title="Meus Agendamentos"
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {appointmentsFeedback && (
+            <div role="alert" style={inlineErrorBoxStyle}>
+              {appointmentsFeedback}
+            </div>
+          )}
+
           {user && (
             <div className="profile-summary-box">
               <strong>Perfil do Cliente:</strong> {user.nome} ({user.email})
@@ -967,20 +1116,43 @@ export default function App() {
                     📅 Data: {formatDateBR(app.data)} • ⏰ Horário: {app.hora}
                   </p>
                 </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <Button
-                    style={actionButtonStyle}
-                    onClick={() => handleEditClick(app)}
-                  >
-                    Editar
-                  </Button>
-                  <Button
-                    style={actionButtonStyle}
-                    onClick={() => handleCancelClick(app)}
-                  >
-                    Cancelar
-                  </Button>
-                </div>
+
+                {confirmingCancelId === app.id ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
+                    <span style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 500 }}>
+                      Cancelar este horário?
+                    </span>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <Button
+                        style={actionButtonStyle}
+                        onClick={() => handleConfirmCancel(app)}
+                      >
+                        Sim, cancelar
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => setConfirmingCancelId(null)}
+                      >
+                        Manter
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <Button
+                      style={actionButtonStyle}
+                      onClick={() => handleEditClick(app)}
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      style={actionButtonStyle}
+                      onClick={() => handleCancelClick(app)}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -1004,6 +1176,7 @@ export default function App() {
         onClose={() => {
           setIsAuthModalOpen(false);
           setPendingService(null);
+          setAuthFeedback('');
         }}
         title={authMode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
       >
@@ -1015,20 +1188,32 @@ export default function App() {
           <button
             type="button"
             className={`auth-tab ${authMode === 'login' ? 'active' : ''}`}
-            onClick={() => setAuthMode('login')}
+            onClick={() => {
+              setAuthFeedback('');
+              setAuthMode('login');
+            }}
           >
             Login
           </button>
           <button
             type="button"
             className={`auth-tab ${authMode === 'register' ? 'active' : ''}`}
-            onClick={() => setAuthMode('register')}
+            onClick={() => {
+              setAuthFeedback('');
+              setAuthMode('register');
+            }}
           >
             Cadastrar
           </button>
         </div>
 
         <form onSubmit={handleAuthSubmit} className="modal-form">
+          {authFeedback && (
+            <div role="alert" style={inlineErrorBoxStyle}>
+              {authFeedback}
+            </div>
+          )}
+
           {authMode === 'register' && (
             <InputField
               label="Nome Completo"
@@ -1074,7 +1259,10 @@ export default function App() {
                 <button
                   type="button"
                   className="auth-link-action"
-                  onClick={() => setAuthMode('register')}
+                  onClick={() => {
+                    setAuthFeedback('');
+                    setAuthMode('register');
+                  }}
                 >
                   Cadastre-se aqui
                 </button>
@@ -1085,7 +1273,10 @@ export default function App() {
                 <button
                   type="button"
                   className="auth-link-action"
-                  onClick={() => setAuthMode('login')}
+                  onClick={() => {
+                    setAuthFeedback('');
+                    setAuthMode('login');
+                  }}
                 >
                   Faça login
                 </button>
