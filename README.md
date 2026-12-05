@@ -7,12 +7,10 @@
  A lógica se resume a criar registros com data/hora e validar se aquele horário já está ocupado. É o clássico sistema "CRUD + Calendário".
 
 ### Estrutura da Aplicação
-* **Landing Page (LP): Apresenta o salão, mapa de localização e botão "Agendar Horário".
-* **Login/Cadastro: Clientes criam conta para agendar, dono e funcionários acessam a área restrita de gestão.
+* **Landing Page (LP): Apresenta o salão e botão "Agendar Horário".
+* **Login/Cadastro: Clientes criam conta para agendar
 * **App (Área Logada):
 * **Visão do Cliente: Escolhe o serviço (Ex: Corte, manicure, tratamento facial, hidratações, alisamento, pintar o cabelo, maquiagem), escolhe o profissional, seleciona a data/horário disponível e confirma. Pode verificar    seus horários marcados.
-* **Visão do Profissional: Agenda simples em formato de lista/tabela com os cortes do dia.
-
 --
 
  ## 2. Requisitos do Sistema
@@ -20,7 +18,6 @@
 * **RF01** O cliente deve conseguir visualizar os horários disponíveis de um profissional para determinado dia.
 * **RF02** O cliente deve conseguir realizar o agendamento escolhendo serviço, data e hora.
 * **RF03** O sistema deve impedir dois agendamentos no mesmo horário para o mesmo profissional.
-* **RF04** O profissional deve conseguir cancelar ou marcar um agendamento como "concluído".
 
 ### Requisitos Não Funcionais (RNF)
 * **RNF01** A validação de disponibilidade de horário deve ocorrer no backend para evitar agendamentos duplicados por requisições concorrentes.
