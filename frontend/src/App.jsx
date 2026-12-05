@@ -605,6 +605,12 @@ export default function App() {
     ? appointments.filter((a) => a.email.toLowerCase() === user.email.toLowerCase())
     : [];
 
+  const actionButtonStyle = {
+    backgroundColor: 'var(--primary-color, #b45309)',
+    borderColor: 'var(--primary-color, #b45309)',
+    color: '#000000',
+  };
+
   return (
     <div className="app-container">
       <header className="header">
@@ -962,10 +968,16 @@ export default function App() {
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <Button variant="outline" onClick={() => handleEditClick(app)}>
+                  <Button
+                    style={actionButtonStyle}
+                    onClick={() => handleEditClick(app)}
+                  >
                     Editar
                   </Button>
-                  <Button variant="outline" onClick={() => handleCancelClick(app)}>
+                  <Button
+                    style={actionButtonStyle}
+                    onClick={() => handleCancelClick(app)}
+                  >
                     Cancelar
                   </Button>
                 </div>
