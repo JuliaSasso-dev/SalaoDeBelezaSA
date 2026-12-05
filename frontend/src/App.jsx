@@ -14,6 +14,15 @@ const SERVICES_LIST = [
   'Maquiagem Profissional',
 ];
 
+const PROFESSIONALS_BY_SERVICE = {
+  'Corte & Escova': ['Camila Rocha', 'Rafael Mendes', 'Sem preferência'],
+  'Coloração & Mechas': ['Camila Rocha', 'Beatriz Lima', 'Sem preferência'],
+  'Tratamentos Capilares': ['Beatriz Lima', 'Rafael Mendes', 'Sem preferência'],
+  'Manicure & Pedicure': ['Juliana Alves', 'Fernanda Costa', 'Sem preferência'],
+  'Design de Sobrancelhas': ['Larissa Martins', 'Juliana Alves', 'Sem preferência'],
+  'Maquiagem Profissional': ['Larissa Martins', 'Helena Souza', 'Sem preferência'],
+};
+
 const STORAGE_KEYS = {
   USERS: 'lumiere_registered_users',
   CURRENT_USER: 'lumiere_current_user',
@@ -35,6 +44,7 @@ const DEFAULT_APPOINTMENTS = [
     id: 1,
     email: 'maria@gmail.com',
     servico: 'Corte & Escova',
+    profissional: 'Camila Rocha',
     data: '2026-12-25',
     hora: '14:00',
   },
@@ -53,6 +63,18 @@ const formatPhone = (value) => {
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   }
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+};
+
+const timeToMinutes = (timeStr) => {
+  if (!timeStr || !timeStr.includes(':')) return NaN;
+  const [h, m] = timeStr.split(':').map((n) => parseInt(n, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return NaN;
+  return h * 60 + m;
+};
+
+const formatDateBR = (dateStr) => {
+  if (!dateStr) return '';
+  return dateStr.split('-').reverse().join('/');
 };
 
 export default function App() {
@@ -103,7 +125,7 @@ export default function App() {
     telefone: '',
     servicos: ['Corte & Escova'],
     scheduleByService: {
-      'Corte & Escova': { data: '', hora: '' },
+      'Corte & Escova': { data: '', hora: '', profissional: '' },
     },
   });
 
@@ -172,7 +194,11 @@ export default function App() {
   const handleToggleService = (serviceName) => {
     setFormData((prev) => {
       if (editingAppointment) {
-        const existingSchedule = prev.scheduleByService[serviceName] || { data: '', hora: '' };
+        const existingSchedule = prev.scheduleByService[serviceName] || {
+          data: '',
+          hora: '',
+          profissional: '',
+        };
         return {
           ...prev,
           servicos: [serviceName],
@@ -199,7 +225,11 @@ export default function App() {
         servicos: [...prev.servicos, serviceName],
         scheduleByService: {
           ...prev.scheduleByService,
-          [serviceName]: prev.scheduleByService[serviceName] || { data: '', hora: '' },
+          [serviceName]: prev.scheduleByService[serviceName] || {
+            data: '',
+            hora: '',
+            profissional: '',
+          },
         },
       };
     });
@@ -211,29 +241,11 @@ export default function App() {
       scheduleByService: {
         ...prev.scheduleByService,
         [serviceName]: {
-          ...(prev.scheduleByService[serviceName] || { data: '', hora: '' }),
+          ...(prev.scheduleByService[serviceName] || { data: '', hora: '', profissional: '' }),
           [field]: value,
         },
       },
     }));
-  };
-
-  const handleCopyFirstScheduleToAll = () => {
-    if (formData.servicos.length < 2) return;
-    const firstService = formData.servicos[0];
-    const sourceSchedule = formData.scheduleByService[firstService];
-    if (!sourceSchedule?.data && !sourceSchedule?.hora) return;
-
-    setFormData((prev) => {
-      const updatedSchedule = { ...prev.scheduleByService };
-      prev.servicos.forEach((srv) => {
-        updatedSchedule[srv] = {
-          data: sourceSchedule.data || updatedSchedule[srv]?.data || '',
-          hora: sourceSchedule.hora || updatedSchedule[srv]?.hora || '',
-        };
-      });
-      return { ...prev, scheduleByService: updatedSchedule };
-    });
   };
 
   const handleAuthChange = (e) => {
@@ -251,7 +263,7 @@ export default function App() {
         telefone: '',
         servicos: ['Corte & Escova'],
         scheduleByService: {
-          'Corte & Escova': { data: '', hora: '' },
+          'Corte & Escova': { data: '', hora: '', profissional: '' },
         },
       });
       setIsBookingModalOpen(true);
@@ -295,7 +307,7 @@ export default function App() {
         nome: authData.nome.trim(),
         email: authData.email.trim(),
         senha: authData.senha,
-        tipoPerfil: authData.tipoPerfil,
+        tipoPerfil: 'cliente',
       };
 
       setRegisteredUsers((prev) => [...prev, newUser]);
@@ -309,6 +321,11 @@ export default function App() {
   };
 
   const validateSingleSchedule = (serviceName, schedule) => {
+    if (!schedule?.profissional) {
+      alert(`Erro: Escolha o profissional para o serviço "${serviceName}".`);
+      return false;
+    }
+
     if (!schedule?.data || !schedule?.hora) {
       alert(`Erro: Informe a data e o horário para o serviço "${serviceName}".`);
       return false;
@@ -326,6 +343,26 @@ export default function App() {
 
     if (selectedDate < today) {
       alert(`Erro no serviço "${serviceName}": não é permitido agendar para datas que já passaram.`);
+      return false;
+    }
+
+    const [hourStr, minuteStr] = schedule.hora.split(':');
+    const hour = parseInt(hourStr, 10);
+    const minute = parseInt(minuteStr, 10);
+
+    const OPEN_HOUR = 9;
+    const CLOSE_HOUR = 19;
+    const CLOSE_MINUTE = 0;
+
+    const isInvalidTime =
+      Number.isNaN(hour) ||
+      Number.isNaN(minute) ||
+      hour < OPEN_HOUR ||
+      hour > CLOSE_HOUR ||
+      (hour === CLOSE_HOUR && minute > CLOSE_MINUTE);
+
+    if (isInvalidTime) {
+      alert(`Erro no serviço "${serviceName}": só é permitido agendar entre 09:00 e 19:00.`);
       return false;
     }
 
@@ -360,6 +397,62 @@ export default function App() {
       }
     }
 
+    const MIN_GAP_MINUTES = 60;
+
+    for (let i = 0; i < formData.servicos.length; i++) {
+      const srvA = formData.servicos[i];
+      const schA = formData.scheduleByService[srvA];
+      const minA = timeToMinutes(schA.hora);
+
+      for (let j = i + 1; j < formData.servicos.length; j++) {
+        const srvB = formData.servicos[j];
+        const schB = formData.scheduleByService[srvB];
+        const minB = timeToMinutes(schB.hora);
+
+        if (schA.data === schB.data && Math.abs(minA - minB) < MIN_GAP_MINUTES) {
+          alert(
+            `Erro: No mesmo dia (${formatDateBR(schA.data)}), os serviços "${srvA}" (${schA.hora}) e "${srvB}" (${schB.hora}) precisam ter pelo menos 1 hora de diferença.`
+          );
+          return;
+        }
+      }
+    }
+
+    for (const serviceName of formData.servicos) {
+      const sch = formData.scheduleByService[serviceName];
+      const minNew = timeToMinutes(sch.hora);
+
+      const userSameDayConflict = appointments.find((app) => {
+        if (editingAppointment && app.id === editingAppointment.id) return false;
+        if (app.email.toLowerCase() !== user.email.toLowerCase()) return false;
+        if (app.data !== sch.data) return false;
+        const minExisting = timeToMinutes(app.hora);
+        return Math.abs(minNew - minExisting) < MIN_GAP_MINUTES;
+      });
+
+      if (userSameDayConflict) {
+        alert(
+          `Erro: Você já possui o serviço "${userSameDayConflict.servico}" às ${userSameDayConflict.hora} no dia ${formatDateBR(sch.data)}. Deixe pelo menos 1 hora de diferença entre os atendimentos do mesmo dia.`
+        );
+        return;
+      }
+
+      const hasSavedConflict = appointments.some(
+        (app) =>
+          (!editingAppointment || app.id !== editingAppointment.id) &&
+          app.profissional === sch.profissional &&
+          app.data === sch.data &&
+          app.hora === sch.hora
+      );
+
+      if (hasSavedConflict) {
+        alert(
+          `Erro: Já existe um agendamento com "${sch.profissional}" no dia ${formatDateBR(sch.data)} às ${sch.hora}. Escolha outro horário ou profissional.`
+        );
+        return;
+      }
+    }
+
     if (editingAppointment) {
       const chosenService = formData.servicos[0];
       const chosenSchedule = formData.scheduleByService[chosenService];
@@ -370,6 +463,7 @@ export default function App() {
             ? {
                 ...app,
                 servico: chosenService,
+                profissional: chosenSchedule.profissional,
                 data: chosenSchedule.data,
                 hora: chosenSchedule.hora,
               }
@@ -385,6 +479,7 @@ export default function App() {
           id: baseId + index,
           email: user.email,
           servico: servicoName,
+          profissional: sch.profissional,
           data: sch.data,
           hora: sch.hora,
         };
@@ -395,7 +490,7 @@ export default function App() {
       const resumo = newAppointments
         .map(
           (item) =>
-            `• ${item.servico}: ${item.data.split('-').reverse().join('/')} às ${item.hora}`
+            `• ${item.servico} (${item.profissional}): ${formatDateBR(item.data)} às ${item.hora}`
         )
         .join('\n');
 
@@ -411,18 +506,22 @@ export default function App() {
       telefone: '',
       servicos: ['Corte & Escova'],
       scheduleByService: {
-        'Corte & Escova': { data: '', hora: '' },
+        'Corte & Escova': { data: '', hora: '', profissional: '' },
       },
     });
   };
 
-  const handleEditClick = (app) => {
+  const getDaysUntilAppointment = (dateStr) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const appointmentDate = new Date(app.data + 'T00:00:00');
+    const appointmentDate = new Date(dateStr + 'T00:00:00');
     const diffTime = appointmentDate - today;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  };
+
+  const handleEditClick = (app) => {
+    const diffDays = getDaysUntilAppointment(app.data);
 
     if (diffDays < 3) {
       alert('Não é possível alterar este agendamento pois falta menos de 3 dias para a data marcada.');
@@ -435,11 +534,33 @@ export default function App() {
       telefone: '',
       servicos: [app.servico],
       scheduleByService: {
-        [app.servico]: { data: app.data, hora: app.hora },
+        [app.servico]: {
+          data: app.data,
+          hora: app.hora,
+          profissional: app.profissional || '',
+        },
       },
     });
     setIsAppointmentsModalOpen(false);
     setIsBookingModalOpen(true);
+  };
+
+  const handleCancelClick = (app) => {
+    const diffDays = getDaysUntilAppointment(app.data);
+
+    if (diffDays < 3) {
+      alert('Não é possível cancelar este agendamento pois falta menos de 3 dias para a data marcada.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Deseja cancelar o agendamento de "${app.servico}" no dia ${formatDateBR(app.data)} às ${app.hora}?`
+    );
+
+    if (!confirmed) return;
+
+    setAppointments((prev) => prev.filter((item) => item.id !== app.id));
+    alert('Agendamento cancelado com sucesso!');
   };
 
   const handleLogout = () => {
@@ -652,7 +773,7 @@ export default function App() {
 
             {!editingAppointment && (
               <p className="services-helper-text">
-                Toque nos serviços desejados para incluir no agendamento e escolha a data/hora de cada um.
+                Toque nos serviços desejados para incluir no agendamento e escolha o profissional, a data e o horário de cada um.
               </p>
             )}
 
@@ -666,7 +787,7 @@ export default function App() {
                   >
                     <input
                       type={editingAppointment ? 'radio' : 'checkbox'}
-                      name="servicoSelecionado"
+                      name={editingAppointment ? 'servicoSelecionado' : `servico_${serviceName}`}
                       checked={isChecked}
                       onChange={() => handleToggleService(serviceName)}
                       className="service-chip-input"
@@ -685,26 +806,50 @@ export default function App() {
             <div className="per-service-schedule-section">
               <div className="per-service-header">
                 <span className="input-label" style={{ marginBottom: 0 }}>
-                  Data e Horário por Serviço
+                  Profissional, Data e Horário por Serviço
                 </span>
-
-                {!editingAppointment && formData.servicos.length > 1 && (
-                  <button
-                    type="button"
-                    className="copy-schedule-btn"
-                    onClick={handleCopyFirstScheduleToAll}
-                  >
-                    Repetir 1º em todos
-                  </button>
-                )}
               </div>
 
               <div className="per-service-list">
                 {formData.servicos.map((serviceName) => {
-                  const sch = formData.scheduleByService[serviceName] || { data: '', hora: '' };
+                  const sch = formData.scheduleByService[serviceName] || {
+                    data: '',
+                    hora: '',
+                    profissional: '',
+                  };
+                  const availableProfessionals = PROFESSIONALS_BY_SERVICE[serviceName] || [
+                    'Sem preferência',
+                  ];
+
                   return (
                     <div key={serviceName} className="per-service-card">
                       <div className="per-service-title">{serviceName}</div>
+
+                      <div className="input-container" style={{ marginBottom: '12px' }}>
+                        <label className="input-label">
+                          Profissional <span className="required-star">*</span>
+                        </label>
+                        <select
+                          value={sch.profissional}
+                          onChange={(e) =>
+                            handleServiceScheduleChange(
+                              serviceName,
+                              'profissional',
+                              e.target.value
+                            )
+                          }
+                          required
+                          className="input-element"
+                        >
+                          <option value="">Selecione quem vai atender...</option>
+                          {availableProfessionals.map((prof) => (
+                            <option key={prof} value={prof}>
+                              {prof}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <div className="form-row">
                         <div className="input-container">
                           <label className="input-label">
@@ -779,12 +924,20 @@ export default function App() {
                 <div>
                   <strong>{app.servico}</strong>
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                    📅 Data: {app.data.split('-').reverse().join('/')} • ⏰ Horário: {app.hora}
+                    💇‍♀️ Profissional: {app.profissional || 'Sem preferência'}
+                  </p>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    📅 Data: {formatDateBR(app.data)} • ⏰ Horário: {app.hora}
                   </p>
                 </div>
-                <Button variant="outline" onClick={() => handleEditClick(app)}>
-                  Editar
-                </Button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <Button variant="outline" onClick={() => handleEditClick(app)}>
+                    Editar
+                  </Button>
+                  <Button variant="outline" onClick={() => handleCancelClick(app)}>
+                    Cancelar
+                  </Button>
+                </div>
               </div>
             ))
           )}
@@ -797,7 +950,7 @@ export default function App() {
               marginTop: '8px',
             }}
           >
-            AVISO: Só é permitido alterar ou editar a data/hora do agendamento até 3 dias antes da data marcada.
+            AVISO: Só é permitido alterar, editar ou cancelar o agendamento até 3 dias antes da data marcada.
           </p>
         </div>
       </Modal>
@@ -861,25 +1014,6 @@ export default function App() {
             placeholder="••••••••"
             required
           />
-
-          {authMode === 'register' && (
-            <div className="input-container">
-              <label htmlFor="tipoPerfil" className="input-label">
-                Tipo de Acesso
-              </label>
-              <select
-                id="tipoPerfil"
-                name="tipoPerfil"
-                value={authData.tipoPerfil}
-                onChange={handleAuthChange}
-                className="input-element"
-              >
-                <option value="cliente">Cliente (Agendamentos)</option>
-                <option value="funcionario">Funcionário / Equipe</option>
-                <option value="dono">Dono / Gestão</option>
-              </select>
-            </div>
-          )}
 
           <div className="form-submit">
             <Button type="submit" fullWidth>
