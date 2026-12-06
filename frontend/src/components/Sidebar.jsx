@@ -33,7 +33,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         <div className="sidebar-footer">
-          © {new Date().getFullYear()} Salão Belle&Co.
+          © {new Date().getFullYear()} Lumière.
         </div>
       </aside>
     </>
