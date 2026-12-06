@@ -26,3 +26,24 @@
 ## 3. Visão de Mercado
 O setor de beleza, estética e manicure é um dos mais procurados atualmente, mas muitos profissionais ainda usam whatsapp ou agenda de papel para marcar, o site estaria disponível 24 horas para o cliente agendar seu horário, sem se preocupar se duas pessoas estão com o mesmo horário agendado e economizaria o tempo do profissional.
 Ajudaria o cliente também caso precisasse cancelar com antecedência.
+
+## 4. Como rodar o projeto
+
+### Com Docker (recomendado)
+```bash
+docker compose up
+```
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:3000`
+- PostgreSQL: `localhost:5432`
+
+### Rodando Node local (apenas o banco no Docker)
+```bash
+docker compose up -d db
+cp backend/.env.example backend/.env
+cd backend && npm install && npm run dev
+cd frontend && npm install && npm run dev
+```
+
+Usuário de demonstração: `maria@gmail.com` / senha `123`.
+
