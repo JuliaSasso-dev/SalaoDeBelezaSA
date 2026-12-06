@@ -3,6 +3,7 @@ import Button from './components/Button';
 import InputField from './components/InputField';
 import Sidebar from './components/Sidebar';
 import Modal from './components/Modal';
+import { apiRequest, getAuthToken, setAuthToken } from './api';
 import './App.css';
 
 const SERVICES_LIST = [
@@ -33,31 +34,8 @@ const HOME_SERVICES_CARDS = [
 ];
 
 const STORAGE_KEYS = {
-  USERS: 'lumiere_registered_users',
-  CURRENT_USER: 'lumiere_current_user',
-  APPOINTMENTS: 'lumiere_appointments',
   THEME: 'lumiere_theme',
 };
-
-const DEFAULT_USERS = [
-  {
-    nome: 'Maria Silva',
-    email: 'maria@gmail.com',
-    senha: '123',
-    tipoPerfil: 'cliente',
-  },
-];
-
-const DEFAULT_APPOINTMENTS = [
-  {
-    id: 1,
-    email: 'maria@gmail.com',
-    servico: 'Corte & Escova',
-    profissional: 'Camila Rocha',
-    data: '2026-12-25',
-    hora: '14:00',
-  },
-];
 
 const formatPhone = (value) => {
   const digits = value.replace(/\D/g, '').slice(0, 11);
@@ -168,32 +146,13 @@ export default function App() {
     return localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
   });
 
-  const [registeredUsers, setRegisteredUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.USERS);
-      return saved ? JSON.parse(saved) : DEFAULT_USERS;
-    } catch {
-      return DEFAULT_USERS;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [appointments, setAppointments] = useState([]);
 
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [appointments, setAppointments] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.APPOINTMENTS);
-      return saved ? JSON.parse(saved) : DEFAULT_APPOINTMENTS;
-    } catch {
-      return DEFAULT_APPOINTMENTS;
-    }
-  });
+  const loadAppointments = async () => {
+    const data = await apiRequest('/agendamentos');
+    setAppointments(data.agendamentos || []);
+  };
 
   const [editingAppointment, setEditingAppointment] = useState(null);
 
@@ -219,20 +178,18 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(registeredUsers));
-  }, [registeredUsers]);
-
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.APPOINTMENTS, JSON.stringify(appointments));
-  }, [appointments]);
+    if (!getAuthToken()) return;
+    apiRequest('/auth/me')
+      .then(async (data) => {
+        setUser(data.user);
+        await loadAppointments();
+      })
+      .catch(() => {
+        setAuthToken(null);
+        setUser(null);
+        setAppointments([]);
+      });
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -354,7 +311,7 @@ export default function App() {
       setBookingFeedback('');
       setFormData({
         nome: user.nome,
-        telefone: '',
+        telefone: user.telefone || '',
         servicos: [initialService],
         scheduleByService: {
           [initialService]: { data: '', hora: '', profissional: '' },
@@ -364,72 +321,51 @@ export default function App() {
     }
   };
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthFeedback('');
 
-    let loggedUser = null;
+    try {
+      const endpoint = authMode === 'login' ? '/auth/login' : '/auth/register';
+      const payload =
+        authMode === 'login'
+          ? { email: authData.email.trim(), senha: authData.senha }
+          : { nome: authData.nome.trim(), email: authData.email.trim(), senha: authData.senha };
 
-    if (authMode === 'login') {
-      const existingUser = registeredUsers.find(
-        (u) =>
-          u.email.toLowerCase() === authData.email.trim().toLowerCase() &&
-          u.senha === authData.senha
+      const data = await apiRequest(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      setAuthToken(data.token);
+      setUser(data.user);
+      await loadAppointments();
+
+      showToast(
+        authMode === 'login'
+          ? `Login efetuado com sucesso! Bem-vindo(a), ${data.user.nome}.`
+          : `Conta criada com sucesso para ${data.user.nome}!`
       );
 
-      if (!existingUser) {
-        setAuthFeedback('Conta não encontrada ou senha incorreta. Cadastre-se antes de fazer login.');
-        return;
-      }
+      const chosenInitialService = pendingService || 'Corte & Escova';
+      setPendingService(null);
+      setEditingAppointment(null);
+      setBookingFeedback('');
+      setFormData({
+        nome: data.user.nome,
+        telefone: data.user.telefone || '',
+        servicos: [chosenInitialService],
+        scheduleByService: {
+          [chosenInitialService]: { data: '', hora: '', profissional: '' },
+        },
+      });
 
-      loggedUser = existingUser;
-      setUser(existingUser);
-      showToast(`Login efetuado com sucesso! Bem-vindo(a), ${existingUser.nome}.`);
-    } else {
-      const gmailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
-      if (!gmailRegex.test(authData.email.trim())) {
-        setAuthFeedback('Informe um e-mail válido terminado em @gmail.com (ex.: usuario@gmail.com).');
-        return;
-      }
-
-      const emailExists = registeredUsers.some(
-        (u) => u.email.toLowerCase() === authData.email.trim().toLowerCase()
-      );
-
-      if (emailExists) {
-        setAuthFeedback('Este e-mail já está cadastrado. Alterne para a aba de Login.');
-        return;
-      }
-
-      const newUser = {
-        nome: authData.nome.trim(),
-        email: authData.email.trim(),
-        senha: authData.senha,
-        tipoPerfil: 'cliente',
-      };
-
-      loggedUser = newUser;
-      setRegisteredUsers((prev) => [...prev, newUser]);
-      setUser(newUser);
-      showToast(`Conta criada com sucesso para ${newUser.nome}!`);
+      setIsAuthModalOpen(false);
+      setIsBookingModalOpen(true);
+      setAuthData({ nome: '', email: '', senha: '', tipoPerfil: 'cliente' });
+    } catch (err) {
+      setAuthFeedback(err.message);
     }
-
-    const chosenInitialService = pendingService || 'Corte & Escova';
-    setPendingService(null);
-    setEditingAppointment(null);
-    setBookingFeedback('');
-    setFormData({
-      nome: loggedUser.nome,
-      telefone: '',
-      servicos: [chosenInitialService],
-      scheduleByService: {
-        [chosenInitialService]: { data: '', hora: '', profissional: '' },
-      },
-    });
-
-    setIsAuthModalOpen(false);
-    setIsBookingModalOpen(true);
-    setAuthData({ nome: '', email: '', senha: '', tipoPerfil: 'cliente' });
   };
 
   const validateSingleSchedule = (serviceName, schedule) => {
@@ -489,7 +425,7 @@ export default function App() {
     return true;
   };
 
-  const handleBookingSubmit = (e) => {
+  const handleBookingSubmit = async (e) => {
     e.preventDefault();
     setBookingFeedback('');
 
@@ -575,63 +511,69 @@ export default function App() {
       }
     }
 
-    if (editingAppointment) {
-      const chosenService = formData.servicos[0];
-      const chosenSchedule = formData.scheduleByService[chosenService];
+    try {
+      if (editingAppointment) {
+        const chosenService = formData.servicos[0];
+        const chosenSchedule = formData.scheduleByService[chosenService];
 
-      setAppointments((prev) =>
-        prev.map((app) =>
-          app.id === editingAppointment.id
-            ? {
-                ...app,
-                servico: chosenService,
-                profissional: chosenSchedule.profissional,
-                data: chosenSchedule.data,
-                hora: chosenSchedule.hora,
-              }
-            : app
-        )
-      );
-      showToast('Agendamento alterado com sucesso!');
-    } else {
-      const baseId = Date.now();
-      const newAppointments = formData.servicos.map((servicoName, index) => {
-        const sch = formData.scheduleByService[servicoName];
-        return {
-          id: baseId + index,
-          email: user.email,
-          servico: servicoName,
-          profissional: sch.profissional,
-          data: sch.data,
-          hora: sch.hora,
-        };
+        await apiRequest(`/agendamentos/${editingAppointment.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            telefone: formData.telefone,
+            servico: chosenService,
+            profissional: chosenSchedule.profissional,
+            data: chosenSchedule.data,
+            hora: chosenSchedule.hora,
+          }),
+        });
+        await loadAppointments();
+        showToast('Agendamento alterado com sucesso!');
+      } else {
+        const itens = formData.servicos.map((servicoName) => {
+          const sch = formData.scheduleByService[servicoName];
+          return {
+            servico: servicoName,
+            profissional: sch.profissional,
+            data: sch.data,
+            hora: sch.hora,
+          };
+        });
+
+        const data = await apiRequest('/agendamentos', {
+          method: 'POST',
+          body: JSON.stringify({
+            telefone: formData.telefone,
+            itens,
+          }),
+        });
+        await loadAppointments();
+
+        const resumo = (data.agendamentos || itens)
+          .map(
+            (item) =>
+              `${item.servico} (${item.profissional}) — ${formatDateBR(item.data)} às ${item.hora}`
+          )
+          .join(' | ');
+
+        showToast(
+          `Agendamento confirmado para ${formData.nome || user.nome}: ${resumo}`
+        );
+      }
+
+      setIsBookingModalOpen(false);
+      setEditingAppointment(null);
+      setBookingFeedback('');
+      setFormData({
+        nome: '',
+        telefone: '',
+        servicos: ['Corte & Escova'],
+        scheduleByService: {
+          'Corte & Escova': { data: '', hora: '', profissional: '' },
+        },
       });
-
-      setAppointments((prev) => [...prev, ...newAppointments]);
-
-      const resumo = newAppointments
-        .map(
-          (item) =>
-            `${item.servico} (${item.profissional}) — ${formatDateBR(item.data)} às ${item.hora}`
-        )
-        .join(' | ');
-
-      showToast(
-        `Agendamento confirmado para ${formData.nome || user.nome}: ${resumo}`
-      );
+    } catch (err) {
+      setBookingFeedback(err.message);
     }
-
-    setIsBookingModalOpen(false);
-    setEditingAppointment(null);
-    setBookingFeedback('');
-    setFormData({
-      nome: '',
-      telefone: '',
-      servicos: ['Corte & Escova'],
-      scheduleByService: {
-        'Corte & Escova': { data: '', hora: '', profissional: '' },
-      },
-    });
   };
 
   const getDaysUntilAppointment = (dateStr) => {
@@ -659,7 +601,7 @@ export default function App() {
     setBookingFeedback('');
     setFormData({
       nome: user.nome,
-      telefone: '',
+      telefone: user.telefone || '',
       servicos: [app.servico],
       scheduleByService: {
         [app.servico]: {
@@ -687,15 +629,25 @@ export default function App() {
     setConfirmingCancelId(app.id);
   };
 
-  const handleConfirmCancel = (app) => {
-    setAppointments((prev) => prev.filter((item) => item.id !== app.id));
-    setConfirmingCancelId(null);
-    setAppointmentsFeedback('');
-    showToast(`Agendamento de "${app.servico}" (${formatDateBR(app.data)} às ${app.hora}) cancelado.`);
+  const handleConfirmCancel = async (app) => {
+    try {
+      await apiRequest(`/agendamentos/${app.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'cancelado' }),
+      });
+      await loadAppointments();
+      setConfirmingCancelId(null);
+      setAppointmentsFeedback('');
+      showToast(`Agendamento de "${app.servico}" (${formatDateBR(app.data)} às ${app.hora}) cancelado.`);
+    } catch (err) {
+      setAppointmentsFeedback(err.message);
+    }
   };
 
   const handleLogout = () => {
+    setAuthToken(null);
     setUser(null);
+    setAppointments([]);
     setConfirmingCancelId(null);
     setIsSettingsMenuOpen(false);
     showToast('Você saiu da sua conta.');
